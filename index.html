@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <title>KSÜ Tıp Fakültesi - Personel Mesai</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Personel Mesai Sistemi</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; min-height: 100vh; background: #f3f5f8; display: flex; justify-content: center; align-items: flex-start; padding: 24px 14px; }
+    .card { width: 100%; max-width: 440px; background: #fff; border-radius: 14px; padding: 24px 20px; box-shadow: 0 8px 24px rgba(0,0,0,0.08); }
+    .header { display: flex; flex-direction: column; align-items: center; text-align: center; border-bottom: 1px solid #e5e7eb; padding-bottom: 16px; margin-bottom: 18px; }
+    .header img { width: 84px; height: 84px; object-fit: contain; margin-bottom: 10px; }
+    .kurum { font-size: 16px; font-weight: 700; color: #111827; }
+    .alt { font-size: 13px; color: #4b5563; margin-top: 4px; }
+    .saat-kutu { margin-top: 10px; font-size: 15px; font-weight: 700; color: #5c2d0c; background: #fef3c7; border: 1px solid #d97706; padding: 6px 12px; border-radius: 8px; }
+    label { display: block; font-size: 13px; font-weight: 700; color: #166534; margin-bottom: 6px; }
+    input { width: 100%; padding: 12px; border: 1px solid #d1d5db; border-radius: 10px; font-size: 15px; margin-bottom: 14px; }
+    .personel-kutu { width: 100%; padding: 14px; border: 1px solid #cbd5e1; border-radius: 10px; background: #f8fafc; margin-bottom: 14px; text-align: center; }
+    .personel-ad { font-size: 17px; font-weight: 700; color: #0f172a; }
+    .personel-mail { font-size: 12.5px; color: #64748b; margin-top: 3px; }
+    .durum-rozet { display: inline-block; margin-top: 6px; font-size: 11px; font-weight: 600; color: #1e40af; background: #dbeafe; padding: 3px 8px; border-radius: 6px; }
+    .gun-ozet { font-size: 12.5px; color: #334155; background: #f1f5f9; border-radius: 8px; padding: 8px 10px; margin-bottom: 12px; text-align: center; }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    button { width: 100%; padding: 13px; border: 0; border-radius: 10px; font-size: 15px; font-weight: 600; color: #fff; cursor: pointer; }
+    .btn-primary { background: #1d4ed8; }
+    .btn-in { background: #15803d; }
+    .btn-out { background: #b91c1c; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .status { margin-top: 14px; padding: 12px; border-radius: 10px; font-size: 13.5px; display: none; line-height: 1.45; }
+    .ok { display: block; background: #dcfce7; color: #14532d; }
+    .err { display: block; background: #fee2e2; color: #7f1d1d; }
+    .btn-link { background: none; color: #1d4ed8; padding: 10px; margin-top: 6px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="header">
+      <img id="logo" alt="Kurum Logosu" src="logo.png" />
+      <div id="kurum" class="kurum">KSÜ TIP FAKÜLTESİ</div>
+      <div id="alt" class="alt">Personel Mesai Sistemi</div>
+      <div id="canliSaat" class="saat-kutu">--.--.----  •  --:--:--</div>
+    </div>
+
+    <div id="authScreen" class="hidden">
+      <div id="stepEmail">
+        <label for="emailInput">Kayıtlı E-posta Adresinizi Giriniz</label>
+        <input type="email" id="emailInput" placeholder="ornek@kurum.gov.tr" autocomplete="email" />
+        <button class="btn-primary" id="btnKodGonder" onclick="kodIste()">Doğrulama Kodu Gönder</button>
+      </div>
+      <div id="stepOtp" class="hidden">
+        <label for="otpInput">E-postanıza Gelen 8 Haneli Kod</label>
+        <input type="text" id="otpInput" maxlength="8" inputmode="numeric" autocomplete="one-time-code" placeholder="12345678" />
+        <p id="geriSayim" style="text-align:center;font-weight:600"></p>
+        <button class="btn-primary" id="btnKodDogrula" onclick="kodOnayla()">Kodu Doğrula</button>
+        <button class="btn-link" id="btnTekrar" onclick="kodIste('btnTekrar')">Kodu tekrar gönder</button>
+        <button class="btn-link" onclick="showAuth(''); showStatus('')">Geri</button>
+      </div>
+    </div>
+
+    <div id="mainScreen" class="hidden">
+      <div class="personel-kutu">
+        <div id="personelAd" class="personel-ad">-</div>
+        <div id="personelMail" class="personel-mail">-</div>
+        <div class="durum-rozet">Hesap doğrulandı</div>
+      </div>
+      <div id="gunOzet" class="gun-ozet">Sistem kontrol ediliyor...</div>
+      <div id="konumKutu" class="status err hidden" style="margin-bottom:12px">
+        <b>Giriş/Çıkış için konum izni gerekli.</b><br>
+        1. Telefonun Konum (GPS) özelliğini açın.<br>
+        2. Android Chrome: adres çubuğundaki simge → İzinler → Konum → İzin ver.<br>
+        3. iPhone: Ayarlar → Gizlilik ve Güvenlik → Konum Servisleri → tarayıcınız.<br>
+        İzin verdikten sonra otomatik algılanır; algılanmazsa sayfayı yenileyin.
+        <a id="yenileLink" class="btn-link" target="_top" style="display:block;text-align:center;font-weight:700">Sayfayı yenile ve konumu kontrol et</a>
+      </div>
+      <div class="actions">
+        <button class="btn-in" id="btnGiris" disabled onclick="gonder('Giriş')">Giriş</button>
+        <button class="btn-out" id="btnCikis" disabled onclick="gonder('Çıkış')">Çıkış</button>
+      </div>
+    </div>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    <button class="btn-link hidden" id="btnYenile" onclick="yukle()">Tekrar dene</button>
+  </div>
+
+<a id="yonetimLink" target="_top" style="display:block;text-align:center;margin:14px;font-size:13px;color:#1d4ed8">Yönetim</a>
+  <script>
+    // Apps Script adresi (tablo ve kurallar orada çalışır).
+    const API_URL = 'https://script.google.com/macros/s/AKfycbzfD1xa_I7H5Ct5ZFd5-MpxkZ3yLmlRKT7bO7vpks-rZl9G4AkLZOyZhNe7oEFLMQ3Zqg/exec';
+
+    // Logo: önce depodaki logo.png, bulunamazsa internetteki adres.
+    let yedekLogoUrl = 'https://tipfakultesi.ksu.edu.tr/depo/belgeler/Logo_2201101356596760.png';
+    (function () {
+      const logo = document.getElementById('logo');
+      let denendi = false;
+      logo.onerror = () => {
+        if (denendi) { logo.style.display = 'none'; return; }
+        denendi = true;
+        logo.src = yedekLogoUrl;
+      };
+      if (logo.complete && !logo.naturalWidth) logo.onerror();
+    })();
+
+    // google.script.run yerine Apps Script'e doğrudan istek gönderir.
+    function cagirici(basari, hata) {
+      return new Proxy({}, { get: (_, ad) => {
+        if (ad === 'withSuccessHandler') return f => cagirici(f, hata);
+        if (ad === 'withFailureHandler') return f => cagirici(basari, f);
+        return (...a) => fetch(API_URL, {
+          method: 'POST', credentials: 'omit', redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ f: ad, a: a })
+        })
+          .then(r => r.json())
+          .then(c => { if (!c.ok) throw new Error(c.hata); return c.sonuc; })
+          .then(basari, e => { if (hata) hata(e); });
+      } });
+    }
+    window.google = { script: {
+      get run() { return cagirici(); },
+      url: { getLocation: f => f({ parameter: Object.fromEntries(new URLSearchParams(location.search)) }) }
+    } };
+    document.getElementById('yenileLink').href = location.href;
+    document.getElementById('yonetimLink').href = API_URL + '?sayfa=yonetim';
+  </script>
+  <script>
+    const STORAGE_EMAIL = 'pt_auth_email';
+    const STORAGE_TOKEN = 'pt_auth_token';
+    // Eski sürümden kalan ad bilgisi yalnızca temizlenir; kimlik olarak kullanılmaz.
+    const STORAGE_NAME = 'pt_auth_name';
+    let MAX_GPS_ACCURACY = 25; // sunucu ayarıyla güncellenir
+    let gunDurum = { girisVar: false, cikisVar: false };
+    let gunDurumHazir = false;
+    let islemSuruyor = false;
+    let pendingEmail = '';
+    let clockOffsetMs = 0;
+
+    function showStatus(message, success) {
+      const el = document.getElementById('status');
+      if (!message) { el.className = 'status'; el.textContent = ''; return; }
+      el.textContent = message;
+      el.className = 'status ' + (success ? 'ok' : 'err');
+    }
+
+    function applyConfig(cfg) {
+      if (!cfg) return;
+      if (cfg.maxGpsAccuracy) MAX_GPS_ACCURACY = cfg.maxGpsAccuracy;
+      if (cfg.logoUrl) yedekLogoUrl = cfg.logoUrl;
+      if (cfg.kurumAdi) document.getElementById('kurum').textContent = cfg.kurumAdi;
+      if (cfg.altBaslik) document.getElementById('alt').textContent = cfg.altBaslik;
+      if (Number.isFinite(Number(cfg.serverNowMs))) clockOffsetMs = Number(cfg.serverNowMs) - Date.now();
+    }
+
+    function baslatSaat() {
+      const tick = () => {
+        const d = new Date(Date.now() + clockOffsetMs);
+        document.getElementById('canliSaat').textContent =
+          d.toLocaleDateString('tr-TR', { timeZone: 'Europe/Istanbul' }) + '  •  ' +
+          d.toLocaleTimeString('tr-TR', { timeZone: 'Europe/Istanbul' });
+      };
+      tick();
+      setInterval(tick, 1000);
+    }
+
+    function setBusy(buttonId, busy, normalText) {
+      const button = document.getElementById(buttonId);
+      button.disabled = busy;
+      button.textContent = busy ? 'Lütfen bekleyin...' : normalText;
+    }
+
+    const QR_UYARI = 'Giriş/Çıkış için ofisteki QR kodunu okutun.';
+    let qrKapali = false; // yalnızca değişken QR açıkken true olur
+    let qrSayac = null;
+
+    function qrAyarla(x) {
+      clearTimeout(qrSayac);
+      qrKapali = Boolean(x.qrGerekli);
+      // İzin süresi dolunca düğmeler yeniden kapanır.
+      if (!qrKapali && x.qrKalanMs) qrSayac = setTimeout(() => {
+        qrKapali = true;
+        updateButtons();
+        if (!islemSuruyor) showStatus(QR_UYARI);
+      }, x.qrKalanMs);
+    }
+
+    function updateButtons() {
+      const btnIn = document.getElementById('btnGiris');
+      const btnOut = document.getElementById('btnCikis');
+      const summary = document.getElementById('gunOzet');
+      if (islemSuruyor || !gunDurumHazir) {
+        btnIn.disabled = true;
+        btnOut.disabled = true;
+        return;
+      }
+      btnIn.disabled = Boolean(gunDurum.girisVar);
+      btnOut.disabled = !gunDurum.girisVar || Boolean(gunDurum.cikisVar);
+      if (qrKapali || !konumVar) { btnIn.disabled = true; btnOut.disabled = true; }
+      if (gunDurum.girisVar && gunDurum.cikisVar) summary.textContent = 'Bugün tamamlandı. Giriş: ' + gunDurum.girisSaat + ' • Çıkış: ' + gunDurum.cikisSaat;
+      else if (gunDurum.girisVar) summary.textContent = 'Giriş saatiniz: ' + gunDurum.girisSaat + '.';
+      else summary.textContent = 'Bugün henüz giriş yapılmadı.';
+    }
+
+    // Konum alınamadığı sürece düğmeler kapalı kalır.
+    let konumVar = false;
+    function konumAyarla(var_) {
+      konumVar = var_;
+      document.getElementById('konumKutu').classList.toggle('hidden', var_);
+      updateButtons();
+    }
+    function konumKontrol() {
+      if (!navigator.geolocation) return konumAyarla(false);
+      navigator.geolocation.getCurrentPosition(() => konumAyarla(true), () => konumAyarla(false),
+        { timeout: 15000, maximumAge: 30000 });
+    }
+    setInterval(() => {
+      if (!konumVar && !document.hidden && !document.getElementById('mainScreen').classList.contains('hidden')) konumKontrol();
+    }, 5000);
+
+    let sayacTimer = null;
+    function sayacBaslat() {
+      const bitis = Date.now() + 300000;
+      const yazi = document.getElementById('geriSayim');
+      clearInterval(sayacTimer);
+      const tik = () => {
+        const sn = Math.max(0, Math.round((bitis - Date.now()) / 1000));
+        yazi.textContent = sn ? 'Kodun kalan süresi: ' + Math.floor(sn / 60) + ':' + String(sn % 60).padStart(2, '0')
+          : 'Kodun süresi doldu. "Kodu tekrar gönder"e basın.';
+        if (!sn) clearInterval(sayacTimer);
+      };
+      tik();
+      sayacTimer = setInterval(tik, 1000);
+    }
+
+    function durumAl(x) {
+      return { girisVar: Boolean(x.girisVar), cikisVar: Boolean(x.cikisVar), girisSaat: x.girisSaat || '', cikisSaat: x.cikisSaat || '' };
+    }
+
+    function showMain(session) {
+      document.getElementById('personelAd').textContent = session.adSoyad || '-';
+      document.getElementById('personelMail').textContent = session.email || '';
+      gunDurum = durumAl(session);
+      qrAyarla(session);
+      localStorage.setItem(STORAGE_NAME, session.adSoyad || ''); // yalnızca ekranda göstermek için
+      gunDurumHazir = typeof session.girisVar === 'boolean' && typeof session.cikisVar === 'boolean';
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('mainScreen').classList.remove('hidden');
+      updateButtons();
+      konumKontrol();
+    }
+
+    function showAuth(message) {
+      document.getElementById('mainScreen').classList.add('hidden');
+      document.getElementById('authScreen').classList.remove('hidden');
+      document.getElementById('stepEmail').classList.remove('hidden');
+      document.getElementById('stepOtp').classList.add('hidden');
+      document.getElementById('emailInput').value = '';
+      document.getElementById('otpInput').value = '';
+      if (message) showStatus(message, false);
+    }
+
+    function clearLocalSession() {
+      localStorage.removeItem(STORAGE_EMAIL);
+      localStorage.removeItem(STORAGE_TOKEN);
+      localStorage.removeItem(STORAGE_NAME);
+    }
+
+    function kodIste(buttonId) {
+      buttonId = buttonId || 'btnKodGonder';
+      const etiket = buttonId === 'btnTekrar' ? 'Kodu tekrar gönder' : 'Doğrulama Kodu Gönder';
+      const email = String(document.getElementById('emailInput').value || '').trim().toLowerCase();
+      if (!email) return showStatus('Lütfen kayıtlı e-posta adresinizi girin.', false);
+      setBusy(buttonId, true, etiket);
+      showStatus('Doğrulama kodu gönderiliyor...', true);
+      google.script.run
+        .withSuccessHandler(res => {
+          setBusy(buttonId, false, etiket);
+          if (res && res.ok) {
+            pendingEmail = res.email || email;
+            sayacBaslat();
+            document.getElementById('stepEmail').classList.add('hidden');
+            document.getElementById('stepOtp').classList.remove('hidden');
+            showStatus(res.mesaj || 'E-postanıza doğrulama kodu gönderildi.', true);
+            document.getElementById('otpInput').focus();
+          } else showStatus(res && res.mesaj ? res.mesaj : 'Doğrulama kodu gönderilemedi.', false);
+        })
+        .withFailureHandler(err => {
+          setBusy(buttonId, false, etiket);
+          showStatus('Sunucu hatası: ' + (err && err.message ? err.message : 'Bilinmeyen hata'), false);
+        })
+        .gonderDogrulamaKodu(email);
+    }
+
+    function kodOnayla() {
+      const code = String(document.getElementById('otpInput').value || '').replace(/\D/g, '').slice(0, 8);
+      if (!pendingEmail || code.length !== 8) return showStatus('E-postanıza gönderilen 8 haneli kodu girin.', false);
+      setBusy('btnKodDogrula', true, 'Kodu Doğrula');
+      showStatus('Kod doğrulanıyor...', true);
+      google.script.run
+        .withSuccessHandler(res => {
+          setBusy('btnKodDogrula', false, 'Kodu Doğrula');
+          if (res && res.ok && res.token) {
+            localStorage.setItem(STORAGE_EMAIL, res.email || pendingEmail);
+            localStorage.setItem(STORAGE_TOKEN, res.token);
+            localStorage.removeItem(STORAGE_NAME);
+            // Token kaydedildikten sonra sunucu oturumu ve günlük durum yeniden alınır.
+            // Günlük durum gelmeden giriş/çıkış düğmeleri etkinleştirilmez.
+            showStatus('Cihaz kaydı tamamlandı. Günlük durum doğrulanıyor...', true);
+            google.script.url.getLocation(konum => google.script.run
+              .withSuccessHandler(startup => {
+                if (startup && startup.ok && startup.oturum && startup.oturum.ok) {
+                  applyConfig(startup.config);
+                  showMain(startup.oturum);
+                  showStatus('E-posta doğrulandı. Cihazınız bu hesaba kaydedildi.', true);
+                } else {
+                  showStatus(startup && startup.oturum && startup.oturum.mesaj
+                    ? startup.oturum.mesaj
+                    : 'Cihaz kaydı tamamlandı ancak günlük durum alınamadı. Sayfayı yenileyin.', false);
+                }
+              })
+              .withFailureHandler(err => {
+                showStatus('Cihaz kaydı tamamlandı ancak sunucu yanıt vermedi. Sayfayı yenileyin. ' +
+                  (err && err.message ? err.message : ''), false);
+              })
+              .baslangicVerisi(res.email || pendingEmail, res.token, konum.parameter.kod || ''));
+          } else showStatus(res && res.mesaj ? res.mesaj : 'Kod doğrulanamadı.', false);
+        })
+        .withFailureHandler(err => {
+          setBusy('btnKodDogrula', false, 'Kodu Doğrula');
+          showStatus('Sunucu hatası: ' + (err && err.message ? err.message : 'Bilinmeyen hata'), false);
+        })
+        .dogrulaKod(pendingEmail, code);
+    }
+
+
+    function getPreciseLocation(callback) {
+      let completed = false;
+      let watchId = null;
+      let bestPosition = null;
+      let timeoutId = null;
+      const finish = (position, error) => {
+        if (completed) return;
+        completed = true;
+        if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+        if (timeoutId !== null) clearTimeout(timeoutId);
+        callback(position, error);
+      };
+      if (!navigator.geolocation) return finish(null, 'unsupported');
+
+      try {
+        watchId = navigator.geolocation.watchPosition(position => {
+          if (!bestPosition || position.coords.accuracy < bestPosition.coords.accuracy) bestPosition = position;
+          if (position.coords.accuracy > 0 && position.coords.accuracy <= MAX_GPS_ACCURACY) finish(position, null);
+        }, error => finish(null, error), { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+        timeoutId = setTimeout(() => {
+          if (bestPosition && bestPosition.coords.accuracy > 0 && bestPosition.coords.accuracy <= MAX_GPS_ACCURACY) finish(bestPosition, null);
+          else finish(null, 'accuracy');
+        }, 12000);
+      } catch (e) {
+        finish(null, e);
+      }
+    }
+
+    function handleAuthError(res) {
+      if (res && res.authError) {
+        if (!res.gecersiz) { bekleme(res.mesaj); return true; }
+        clearLocalSession();
+        showAuth((res.mesaj || 'Oturum doğrulanamadı.') + ' Lütfen gerekiyorsa yöneticinize başvurun.');
+        return true;
+      }
+      return false;
+    }
+
+    function gonder(islem) {
+      if (islem === 'Giriş' && gunDurum.girisVar) return showStatus('Bugünkü giriş kaydınız zaten alınmış.', false);
+      if (islem === 'Çıkış' && (!gunDurum.girisVar || gunDurum.cikisVar)) return showStatus('Bugünkü mesai hareket durumunuz bu işlem için uygun değil.', false);
+      if (islemSuruyor) return;
+      if (islem === 'Çıkış' && !confirm('Mesai çıkışınız kaydedilecek. Emin misiniz?')) return;
+
+      islemSuruyor = true;
+      updateButtons();
+      showStatus('Yeterli doğrulukta GPS konumu alınıyor...', true);
+      getPreciseLocation((position, error) => {
+        if (!position) {
+          islemSuruyor = false;
+          if (error && (error.code === 1 || error.code === 2)) konumAyarla(false);
+          updateButtons();
+          if (error && error.code === 1) showStatus('Konum izni verilmedi. Tarayıcı ayarlarından konum iznini açın.', false);
+          else if (error === 'accuracy') showStatus('GPS doğruluğu ±' + MAX_GPS_ACCURACY + ' metreye ulaşmadı. Açık alanda tekrar deneyin.', false);
+          else showStatus('Konum alınamadı. GPS/konum servislerini kontrol edip tekrar deneyin.', false);
+          return;
+        }
+
+        const email = localStorage.getItem(STORAGE_EMAIL);
+        const token = localStorage.getItem(STORAGE_TOKEN);
+        if (!email || !token) {
+          islemSuruyor = false;
+          updateButtons();
+          clearLocalSession();
+          return showAuth('Oturum bilgileri bulunamadı. Yeniden doğrulama yapın.');
+        }
+        const payload = {
+          email: email,
+          token: token,
+          islem: islem,
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+          accuracy: position.coords.accuracy,
+          cihazOzet: (navigator.platform || 'Tarayıcı') + ' | ' + (navigator.userAgent || '').slice(0, 100)
+        };
+        google.script.run
+          .withSuccessHandler(res => {
+            islemSuruyor = false;
+            if (handleAuthError(res)) return;
+            if (res && res.qrGerekli !== undefined) qrAyarla(res);
+            if (res && typeof res.girisVar === 'boolean') {
+              gunDurum = durumAl(res);
+              gunDurumHazir = true;
+            }
+            updateButtons();
+            showStatus(res && res.mesaj ? res.mesaj : 'Sunucudan geçerli yanıt alınamadı.', Boolean(res && res.ok));
+          })
+          .withFailureHandler(err => {
+            islemSuruyor = false;
+            updateButtons();
+            showStatus('İşlem sırasında sunucu hatası: ' + (err && err.message ? err.message : 'Bilinmeyen hata'), false);
+          })
+          .kaydetHareket(payload);
+      });
+    }
+
+    // Cihaz kaydı korunur; yalnızca "Tekrar dene" gösterilir.
+    function bekleme(mesaj) {
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('mainScreen').classList.add('hidden');
+      document.getElementById('btnYenile').classList.remove('hidden');
+      showStatus(mesaj, false);
+    }
+
+    function yukle() {
+      const email = localStorage.getItem(STORAGE_EMAIL);
+      const token = localStorage.getItem(STORAGE_TOKEN);
+      document.getElementById('btnYenile').classList.add('hidden');
+      // Kayıtlı cihazda ana ekran hemen açılır; düğmeler sunucu onayına kadar kapalıdır.
+      if (email && token && document.getElementById('mainScreen').classList.contains('hidden')) {
+        document.getElementById('personelAd').textContent = localStorage.getItem(STORAGE_NAME) || 'Yükleniyor...';
+        document.getElementById('personelMail').textContent = email;
+        document.getElementById('gunOzet').textContent = 'Sistem kontrol ediliyor...';
+        document.getElementById('authScreen').classList.add('hidden');
+        document.getElementById('mainScreen').classList.remove('hidden');
+        gunDurumHazir = false;
+        updateButtons();
+        showStatus('');
+      }
+      google.script.url.getLocation(konum => google.script.run
+        .withSuccessHandler(result => {
+          if (!result || !result.ok) return bekleme('Sistem bilgileri alınamadı.');
+          applyConfig(result.config);
+          const session = result.oturum || {};
+          if (!email || !token) return showAuth('');
+          if (session.ok) { showMain(session); showStatus(session.qrGerekli ? QR_UYARI : ''); }
+          else if (session.gecersiz) { clearLocalSession(); showAuth(session.mesaj); }
+          else bekleme(session.mesaj || 'Oturum doğrulanamadı.');
+        })
+        .withFailureHandler(err => bekleme('Sunucuya bağlanılamadı: ' + (err && err.message ? err.message : 'Bilinmeyen hata')))
+        .baslangicVerisi(email, token, konum.parameter.kod || ''));
+    }
+
+    function enterIle(inputId, buttonId) {
+      document.getElementById(inputId).addEventListener('keydown', e => {
+        const b = document.getElementById(buttonId);
+        if (e.key === 'Enter' && !b.disabled) b.click();
+      });
+    }
+
+    enterIle('emailInput', 'btnKodGonder');
+    enterIle('otpInput', 'btnKodDogrula');
+    // Sayfa açık kalıp ertesi gün geri dönülürse durum yenilensin.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !islemSuruyor && !document.getElementById('mainScreen').classList.contains('hidden')) yukle();
+    });
+    baslatSaat();
+    yukle();
+  </script>
+
+</body>
+</html>
