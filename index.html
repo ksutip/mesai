@@ -44,7 +44,7 @@
     </div>
 
     <div id="authScreen" class="hidden">
-      <p style="text-align:center;font-size:14px;color:#475569">📍 Giriş ve çıkış için konum izni gereklidir.</p>
+      <p style="text-align:center;font-size:15px;font-weight:700;color:#7e22ce">📍 Giriş ve çıkış için konum izni gereklidir.</p>
       <div id="stepEmail">
         <label for="emailInput">Kayıtlı E-posta Adresinizi Giriniz</label>
         <input type="email" id="emailInput" placeholder="ornek@kurum.gov.tr" autocomplete="email" />
@@ -71,8 +71,8 @@
         <b>Giriş ve çıkış işlemleri için konum izni gerekmektedir.</b><br>
         1. Telefonun Konum (GPS) özelliğini açın.<br>
         2. Android Chrome: adres çubuğundaki simge → İzinler → Konum → İzin ver.<br>
-        3. iPhone: Ayarlar → Gizlilik ve Güvenlik → Konum Servisleri → tarayıcınız.<br>
-        İzin sonrası algılanmazsa sayfayı yenileyin.
+        3. iPhone: Ayarlar → Gizlilik ve Güvenlik → Konum Servisleri → Chrome/Brave → Uygulamayı Kullanırken.<br>
+        Sonra <b>sekmeyi kapatıp sayfayı yeniden açın</b>.
         <a id="yenileLink" class="btn-link" target="_top" style="display:block;text-align:center;font-weight:700">Sayfayı yenile ve konumu kontrol et</a>
       </div>
       <div class="actions">
@@ -204,15 +204,27 @@
 
     // Konum alınamadığı sürece düğmeler kapalı kalır.
     let konumVar = false;
-    function konumAyarla(var_) {
+    const KONUM_BEKLE = 'Konumunuz henüz alınamadı. Telefonunuzun konum özelliği açık olmalı; tekrar deneniyor...';
+    function konumAyarla(var_, izinSorunu) {
       konumVar = var_;
-      document.getElementById('konumKutu').classList.toggle('hidden', var_);
+      const bekliyor = !var_ && izinSorunu === false;
+      document.getElementById('konumKutu').classList.toggle('hidden', var_ || bekliyor);
+      const durum = document.getElementById('status');
+      if (bekliyor) showStatus(KONUM_BEKLE, false);
+      else if (durum.textContent === KONUM_BEKLE) showStatus('');
       updateButtons();
     }
+    let konumSoruluyor = false;
     function konumKontrol() {
-      if (bilgiAcik) return;
+      if (bilgiAcik || konumSoruluyor) return;
       if (!navigator.geolocation) return konumAyarla(false);
-      navigator.geolocation.getCurrentPosition(() => konumAyarla(true), () => konumAyarla(false),
+      konumSoruluyor = true;
+      // Tarayıcı hiç yanıt vermezse kontrol kilitli kalmasın.
+      const emniyet = setTimeout(() => konumSoruluyor = false, 20000);
+      const bitti = () => { clearTimeout(emniyet); konumSoruluyor = false; };
+      navigator.geolocation.getCurrentPosition(
+        () => { bitti(); konumAyarla(true); },
+        hata => { bitti(); konumAyarla(false, hata.code === 1); },
         { timeout: 15000, maximumAge: 30000 });
     }
     setInterval(() => {
@@ -368,7 +380,7 @@
       if (res && res.authError) {
         if (!res.gecersiz) { bekleme(res.mesaj); return true; }
         clearLocalSession();
-        showAuth((res.mesaj || 'Oturum doğrulanamadı.') + ' Lütfen gerekiyorsa yöneticinize başvurun.');
+        showAuth((res.mesaj || 'Oturum doğrulanamadı.'));
         return true;
       }
       return false;
@@ -386,7 +398,7 @@
       getPreciseLocation((position, error) => {
         if (!position) {
           islemSuruyor = false;
-          if (error && (error.code === 1 || error.code === 2)) konumAyarla(false);
+          if (error && error.code === 1) konumAyarla(false);
           updateButtons();
           if (error && error.code === 1) showStatus('Konum izni verilmedi. Tarayıcı ayarlarından konum iznini açın.', false);
           else if (error === 'accuracy') showStatus('Konumunuz yeterince net alınamadı. Pencere kenarında veya açık alanda tekrar deneyin.', false);
@@ -492,13 +504,17 @@
       k.style.cssText = 'position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,23,42,.6)';
       k.innerHTML = '<div style="background:#fff;border-radius:16px;padding:24px;max-width:320px;text-align:center;color:#0f172a">' +
         '<p style="font-size:18px;font-weight:700;color:#166534">✓ Kaydınız başarıyla oluşturuldu.</p>' +
-        '<p><b>Konum izni hakkında:</b> İşyeri doğrulaması için konum izniniz istenecektir.</p>' +
+        '<p>Konum izni vermeyi unutmayınız.</p>' +
         '<button type="button" id="btnBilgiTamam" style="width:100%;background:#1d4ed8;color:#fff">Tamam</button></div>';
       document.body.appendChild(k);
       document.getElementById('btnBilgiTamam').onclick = () => { k.remove(); bilgiAcik = false; konumKontrol(); };
     }
     baslatSaat();
-    yukle();
+    // Veri saklayamayan tarayıcıda (gizli sekme vb.) kayıt yaptırılmaz.
+    let saklanabiliyor = true;
+    try { localStorage.setItem('pt_deneme', '1'); localStorage.removeItem('pt_deneme'); } catch (e) { saklanabiliyor = false; }
+    if (saklanabiliyor) yukle();
+    else showStatus('Bu tarayıcı kayıt saklayamıyor. Gizli sekme kullanmadan Chrome veya Safari ile açın.', false);
   </script>
 
 </body>
