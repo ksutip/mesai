@@ -44,6 +44,7 @@
     </div>
 
     <div id="authScreen" class="hidden">
+      <p style="text-align:center;font-size:14px;color:#475569">📍 Giriş ve çıkış için konum izni gereklidir.</p>
       <div id="stepEmail">
         <label for="emailInput">Kayıtlı E-posta Adresinizi Giriniz</label>
         <input type="email" id="emailInput" placeholder="ornek@kurum.gov.tr" autocomplete="email" />
@@ -67,11 +68,11 @@
       </div>
       <div id="gunOzet" class="gun-ozet">Sistem kontrol ediliyor...</div>
       <div id="konumKutu" class="status err hidden" style="margin-bottom:12px">
-        <b>Giriş/Çıkış için konum izni gerekli.</b><br>
+        <b>Giriş ve çıkış işlemleri için konum izni gerekmektedir.</b><br>
         1. Telefonun Konum (GPS) özelliğini açın.<br>
         2. Android Chrome: adres çubuğundaki simge → İzinler → Konum → İzin ver.<br>
         3. iPhone: Ayarlar → Gizlilik ve Güvenlik → Konum Servisleri → tarayıcınız.<br>
-        İzin verdikten sonra otomatik algılanır; algılanmazsa sayfayı yenileyin.
+        İzin sonrası algılanmazsa sayfayı yenileyin.
         <a id="yenileLink" class="btn-link" target="_top" style="display:block;text-align:center;font-weight:700">Sayfayı yenile ve konumu kontrol et</a>
       </div>
       <div class="actions">
@@ -209,6 +210,7 @@
       updateButtons();
     }
     function konumKontrol() {
+      if (bilgiAcik) return;
       if (!navigator.geolocation) return konumAyarla(false);
       navigator.geolocation.getCurrentPosition(() => konumAyarla(true), () => konumAyarla(false),
         { timeout: 15000, maximumAge: 30000 });
@@ -286,7 +288,7 @@
         })
         .withFailureHandler(err => {
           setBusy(buttonId, false, etiket);
-          showStatus('Sunucu hatası: ' + (err && err.message ? err.message : 'Bilinmeyen hata'), false);
+          showStatus('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.', false);
         })
         .gonderDogrulamaKodu(email);
     }
@@ -305,6 +307,7 @@
             localStorage.removeItem(STORAGE_NAME);
             // Token kaydedildikten sonra sunucu oturumu ve günlük durum yeniden alınır.
             // Günlük durum gelmeden giriş/çıkış düğmeleri etkinleştirilmez.
+            kayitBilgisi();
             showStatus('Cihaz kaydı tamamlandı. Günlük durum doğrulanıyor...', true);
             google.script.url.getLocation(konum => google.script.run
               .withSuccessHandler(startup => {
@@ -327,7 +330,7 @@
         })
         .withFailureHandler(err => {
           setBusy('btnKodDogrula', false, 'Kodu Doğrula');
-          showStatus('Sunucu hatası: ' + (err && err.message ? err.message : 'Bilinmeyen hata'), false);
+          showStatus('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.', false);
         })
         .dogrulaKod(pendingEmail, code);
     }
@@ -379,14 +382,14 @@
 
       islemSuruyor = true;
       updateButtons();
-      showStatus('Yeterli doğrulukta GPS konumu alınıyor...', true);
+      showStatus('Konumunuz alınıyor...', true);
       getPreciseLocation((position, error) => {
         if (!position) {
           islemSuruyor = false;
           if (error && (error.code === 1 || error.code === 2)) konumAyarla(false);
           updateButtons();
           if (error && error.code === 1) showStatus('Konum izni verilmedi. Tarayıcı ayarlarından konum iznini açın.', false);
-          else if (error === 'accuracy') showStatus('GPS doğruluğu ±' + MAX_GPS_ACCURACY + ' metreye ulaşmadı. Açık alanda tekrar deneyin.', false);
+          else if (error === 'accuracy') showStatus('Konumunuz yeterince net alınamadı. Pencere kenarında veya açık alanda tekrar deneyin.', false);
           else showStatus('Konum alınamadı. GPS/konum servislerini kontrol edip tekrar deneyin.', false);
           return;
         }
@@ -418,12 +421,12 @@
               gunDurumHazir = true;
             }
             updateButtons();
-            showStatus(res && res.mesaj ? res.mesaj : 'Sunucudan geçerli yanıt alınamadı.', Boolean(res && res.ok));
+            showStatus(res && res.mesaj ? res.mesaj : 'Yanıt alınamadı. Lütfen tekrar deneyin.', Boolean(res && res.ok));
           })
           .withFailureHandler(err => {
             islemSuruyor = false;
             updateButtons();
-            showStatus('İşlem sırasında sunucu hatası: ' + (err && err.message ? err.message : 'Bilinmeyen hata'), false);
+            showStatus('İşlem doğrulanamadı. Sayfayı yenileyip kaydınızı kontrol edin.', false);
           })
           .kaydetHareket(payload);
       });
@@ -462,7 +465,7 @@
           else if (session.gecersiz) { clearLocalSession(); showAuth(session.mesaj); }
           else bekleme(session.mesaj || 'Oturum doğrulanamadı.');
         })
-        .withFailureHandler(err => bekleme('Sunucuya bağlanılamadı: ' + (err && err.message ? err.message : 'Bilinmeyen hata')))
+        .withFailureHandler(err => bekleme('Bağlantı kurulamadı. İnternetinizi kontrol edip tekrar deneyin.'))
         .baslangicVerisi(email, token, konum.parameter.kod || ''));
     }
 
@@ -479,6 +482,21 @@
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && !islemSuruyor && !document.getElementById('mainScreen').classList.contains('hidden')) yukle();
     });
+    // Kayıt başarılı olunca bilgi kutusu; konum izni "Tamam"dan sonra istenir.
+    let bilgiAcik = false;
+    function kayitBilgisi() {
+      bilgiAcik = true;
+      const k = document.createElement('div');
+      k.id = 'kayitBilgi';
+      k.setAttribute('role', 'alertdialog');
+      k.style.cssText = 'position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,23,42,.6)';
+      k.innerHTML = '<div style="background:#fff;border-radius:16px;padding:24px;max-width:320px;text-align:center;color:#0f172a">' +
+        '<p style="font-size:18px;font-weight:700;color:#166534">✓ Kaydınız başarıyla oluşturuldu.</p>' +
+        '<p><b>Konum izni hakkında:</b> İşyeri doğrulaması için konum izniniz istenecektir.</p>' +
+        '<button type="button" id="btnBilgiTamam" style="width:100%;background:#1d4ed8;color:#fff">Tamam</button></div>';
+      document.body.appendChild(k);
+      document.getElementById('btnBilgiTamam').onclick = () => { k.remove(); bilgiAcik = false; konumKontrol(); };
+    }
     baslatSaat();
     yukle();
   </script>
