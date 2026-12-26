@@ -44,7 +44,7 @@
     </div>
 
     <div id="authScreen" class="hidden">
-      <p style="text-align:center;font-size:15px;font-weight:700;color:#7e22ce">📍 Giriş ve çıkış için konum izni gereklidir.</p>
+      <p style="text-align:center;font-size:15px;font-weight:400;color:#7e22ce">📍 İş yeri doğrulaması için konum bilgisi gerekmektedir.</p>
       <div id="stepEmail">
         <label for="emailInput">Kayıtlı E-posta Adresinizi Giriniz</label>
         <input type="email" id="emailInput" placeholder="ornek@kurum.gov.tr" autocomplete="email" />
@@ -75,6 +75,7 @@
         Sonra <b>sekmeyi kapatıp sayfayı yeniden açın</b>.
         <a id="yenileLink" class="btn-link" target="_top" style="display:block;text-align:center;font-weight:700">Sayfayı yenile ve konumu kontrol et</a>
       </div>
+      <button type="button" class="btn-link" onclick="kayitlarimGoster()">Bu ayki kayıtlarım</button>
       <div class="actions">
         <button class="btn-in" id="btnGiris" disabled onclick="gonder('Giriş')">Giriş</button>
         <button class="btn-out" id="btnCikis" disabled onclick="gonder('Çıkış')">Çıkış</button>
@@ -82,6 +83,8 @@
     </div>
     <div id="status" class="status" role="status" aria-live="polite"></div>
     <button class="btn-link hidden" id="btnYenile" onclick="yukle()">Tekrar dene</button>
+    <button type="button" class="btn-link" onclick="document.getElementById('gizlilik').classList.toggle('hidden')">Konum bilgisi hakkında</button>
+    <p id="gizlilik" class="hidden" style="font-size:13px;color:#475569;text-align:center">Konum bilginiz yalnızca giriş ve çıkış anında iş yeri doğrulaması amacıyla kaydedilir ve yalnızca yetkili yöneticiler tarafından görülür.</p>
     <a id="yonetimLink" target="_top" style="display:block;text-align:center;margin:14px;font-size:13px;color:#1d4ed8">Yönetim</a>
   </div>
 
@@ -146,6 +149,7 @@
 
     function applyConfig(cfg) {
       if (!cfg) return;
+      haftaSonu = Boolean(cfg.haftaSonu);
       if (cfg.maxGpsAccuracy) MAX_GPS_ACCURACY = cfg.maxGpsAccuracy;
       if (cfg.logoUrl) yedekLogoUrl = cfg.logoUrl;
       if (cfg.kurumAdi) document.getElementById('kurum').textContent = cfg.kurumAdi;
@@ -185,6 +189,54 @@
       }, x.qrKalanMs);
     }
 
+    let haftaSonu = false;
+    let eksikCikis = '';
+    function kayitlarimGoster() {
+      const email = localStorage.getItem(STORAGE_EMAIL), token = localStorage.getItem(STORAGE_TOKEN);
+      showStatus('Kayıtlarınız getiriliyor...', true);
+      google.script.run.withSuccessHandler(r => {
+        if (!r.ok) return showStatus(r.mesaj, false);
+        showStatus('');
+        const k = document.createElement('div');
+        k.id = 'kayitlarimKutu';
+        k.style.cssText = 'position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.6)';
+        const ic = document.createElement('div');
+        ic.style.cssText = 'background:#fff;border-radius:16px;padding:18px;width:100%;max-width:340px;max-height:80vh;overflow:auto;text-align:center;color:#0f172a';
+        const satir = (m, kalin) => { const p = document.createElement('p'); p.textContent = m; if (kalin) p.style.fontWeight = '700'; ic.appendChild(p); };
+        satir('Bu ayki kayıtlarım', true);
+        r.gunler.forEach(g => satir(g.tarih.split('-').reverse().join('.') + '  •  Giriş ' + (g.giris || '-') + '  •  Çıkış ' + (g.cikis || '-')));
+        if (!r.gunler.length) satir('Bu ay kaydınız yok.');
+        const b = document.createElement('button');
+        b.textContent = 'Kapat';
+        b.style.cssText = 'width:100%;background:#1d4ed8;color:#fff';
+        b.onclick = () => k.remove();
+        ic.appendChild(b);
+        k.appendChild(ic);
+        document.body.appendChild(k);
+      }).withFailureHandler(() => showStatus('Kayıtlar alınamadı. Tekrar deneyin.', false)).kayitlarim(email, token);
+    }
+    function haftaSonuSor(islem, neden) {
+      if (document.getElementById('haftaKutu')) return;
+      const k = document.createElement('div');
+      k.id = 'haftaKutu';
+      k.setAttribute('role', 'alertdialog');
+      k.style.cssText = 'position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,23,42,.6)';
+      k.innerHTML = '<div style="background:#fff;border-radius:16px;padding:20px;width:100%;max-width:340px;text-align:center;color:#0f172a">' +
+        '<p><b>' + (neden === 'Geç giriş' ? 'Mesai başlangıcından sonra giriş yapıyorsunuz.' : neden === 'Erken çıkış' ? 'Mesai bitiminden önce çıkış yapıyorsunuz.' : 'Bugün tatil günüdür.') + '</b><br>Devam etmek istiyor musunuz?</p>' +
+        '<textarea id="haftaAciklama" rows="3" maxlength="200" placeholder="Açıklamanızı yazınız" style="box-sizing:border-box;width:100%;font:inherit;padding:10px;border-radius:10px"></textarea>' +
+        '<p id="haftaUyari" style="color:#b91c1c;margin:6px 0"></p>' +
+        '<button type="button" id="haftaEvet" style="width:100%;background:#1d4ed8;color:#fff;margin-bottom:8px">Evet</button>' +
+        '<button type="button" id="haftaHayir" style="width:100%;background:#e2e8f0;color:#0f172a">Hayır</button></div>';
+      document.body.appendChild(k);
+      document.getElementById('haftaHayir').onclick = () => k.remove();
+      document.getElementById('haftaEvet').onclick = () => {
+        const metin = document.getElementById('haftaAciklama').value.trim();
+        if (metin.length < 3) { document.getElementById('haftaUyari').textContent = 'Lütfen kısa bir açıklama yazınız.'; return; }
+        k.remove();
+        gonder(islem, metin);
+      };
+    }
+
     function updateButtons() {
       const btnIn = document.getElementById('btnGiris');
       const btnOut = document.getElementById('btnCikis');
@@ -200,6 +252,7 @@
       if (gunDurum.girisVar && gunDurum.cikisVar) summary.textContent = 'Bugün tamamlandı. Giriş: ' + gunDurum.girisSaat + ' • Çıkış: ' + gunDurum.cikisSaat;
       else if (gunDurum.girisVar) summary.textContent = 'Giriş saatiniz: ' + gunDurum.girisSaat + '.';
       else summary.textContent = 'Bugün henüz giriş yapılmadı.';
+      if (eksikCikis && gunDurumHazir) summary.textContent += ' ⚠ ' + eksikCikis + ' tarihinde çıkış kaydınız yok, yöneticinize bildiriniz.';
     }
 
     // Konum alınamadığı sürece düğmeler kapalı kalır.
@@ -254,6 +307,7 @@
       document.getElementById('personelAd').textContent = session.adSoyad || '-';
       document.getElementById('personelMail').textContent = session.email || '';
       gunDurum = durumAl(session);
+      eksikCikis = session.eksikCikis || '';
       qrAyarla(session);
       localStorage.setItem(STORAGE_NAME, session.adSoyad || ''); // yalnızca ekranda göstermek için
       gunDurumHazir = typeof session.girisVar === 'boolean' && typeof session.cikisVar === 'boolean';
@@ -386,11 +440,12 @@
       return false;
     }
 
-    function gonder(islem) {
+    function gonder(islem, aciklama) {
       if (islem === 'Giriş' && gunDurum.girisVar) return showStatus('Bugünkü giriş kaydınız zaten alınmış.', false);
       if (islem === 'Çıkış' && (!gunDurum.girisVar || gunDurum.cikisVar)) return showStatus('Bugünkü mesai hareket durumunuz bu işlem için uygun değil.', false);
       if (islemSuruyor) return;
-      if (islem === 'Çıkış' && !confirm('Mesai çıkışınız kaydedilecek. Emin misiniz?')) return;
+      if (haftaSonu && !aciklama) return haftaSonuSor(islem);
+      if (islem === 'Çıkış' && !aciklama && !confirm('Mesai çıkışınız kaydedilecek. Emin misiniz?')) return;
 
       islemSuruyor = true;
       updateButtons();
@@ -415,6 +470,7 @@
           return showAuth('Oturum bilgileri bulunamadı. Yeniden doğrulama yapın.');
         }
         const payload = {
+          aciklama: aciklama || '',
           email: email,
           token: token,
           islem: islem,
@@ -427,7 +483,9 @@
           .withSuccessHandler(res => {
             islemSuruyor = false;
             if (handleAuthError(res)) return;
-            if (res && res.qrGerekli !== undefined) qrAyarla(res);
+            if (res && res.haftaSonu) { haftaSonu = true; haftaSonuSor(islem); }
+          if (res && res.aciklamaGerekli) haftaSonuSor(islem, res.neden);
+          if (res && res.qrGerekli !== undefined) qrAyarla(res);
             if (res && typeof res.girisVar === 'boolean') {
               gunDurum = durumAl(res);
               gunDurumHazir = true;
@@ -504,7 +562,7 @@
       k.style.cssText = 'position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(15,23,42,.6)';
       k.innerHTML = '<div style="background:#fff;border-radius:16px;padding:24px;max-width:320px;text-align:center;color:#0f172a">' +
         '<p style="font-size:18px;font-weight:700;color:#166534">✓ Kaydınız başarıyla oluşturuldu.</p>' +
-        '<p>Konum izni vermeyi unutmayınız.</p>' +
+        '<p style="font-weight:700">Konum izni vermeyi unutmayınız.</p>' +
         '<button type="button" id="btnBilgiTamam" style="width:100%;background:#1d4ed8;color:#fff">Tamam</button></div>';
       document.body.appendChild(k);
       document.getElementById('btnBilgiTamam').onclick = () => { k.remove(); bilgiAcik = false; konumKontrol(); };
