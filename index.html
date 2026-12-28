@@ -44,7 +44,7 @@
     </div>
 
     <div id="authScreen" class="hidden">
-      <p style="text-align:center;font-size:15px;font-weight:400;color:#7e22ce">📍 İş yeri doğrulaması için konum bilgisi gerekmektedir.</p>
+      <p style="text-align:center;font-size:13px;font-weight:400;color:#7e22ce">📍 İş yeri doğrulaması için konum bilgisi gerekmektedir.</p>
       <div id="stepEmail">
         <label for="emailInput">Kayıtlı E-posta Adresinizi Giriniz</label>
         <input type="email" id="emailInput" placeholder="ornek@kurum.gov.tr" autocomplete="email" />
@@ -76,6 +76,11 @@
         <a id="yenileLink" class="btn-link" target="_top" style="display:block;text-align:center;font-weight:700">Sayfayı yenile ve konumu kontrol et</a>
       </div>
       <button type="button" class="btn-link" onclick="kayitlarimGoster()">Bu ayki kayıtlarım</button>
+      <div id="kapiKutu" class="hidden" style="margin-bottom:12px">
+        <div id="kapiSayi"><input id="kapiPin" inputmode="numeric" maxlength="6" placeholder="Ekrandaki 6 haneli kod" />
+        <button type="button" id="kapiOnay" class="btn-link" onclick="kapiKoduGonder()">Kodu onayla</button></div>
+        <button type="button" id="kameraBtn" style="width:100%;background:#1d4ed8;color:#fff" onclick="kameraAc()">📷 Kamerayla QR Okut</button>
+      </div>
       <div class="actions">
         <button class="btn-in" id="btnGiris" disabled onclick="gonder('Giriş')">Giriş</button>
         <button class="btn-out" id="btnCikis" disabled onclick="gonder('Çıkış')">Çıkış</button>
@@ -84,7 +89,7 @@
     <div id="status" class="status" role="status" aria-live="polite"></div>
     <button class="btn-link hidden" id="btnYenile" onclick="yukle()">Tekrar dene</button>
     <button type="button" class="btn-link" onclick="document.getElementById('gizlilik').classList.toggle('hidden')">Konum bilgisi hakkında</button>
-    <p id="gizlilik" class="hidden" style="font-size:13px;color:#475569;text-align:center">Konum bilginiz yalnızca giriş ve çıkış anında iş yeri doğrulaması amacıyla kaydedilir ve yalnızca yetkili yöneticiler tarafından görülür.</p>
+    <p id="gizlilik" class="hidden" style="font-size:13px;color:#475569;text-align:center">Konum bilginiz yalnızca giriş ve çıkış anında iş yeri doğrulaması amacıyla alınır ve yalnızca yetkili yöneticiler tarafından görülür.</p>
     <a id="yonetimLink" target="_top" style="display:block;text-align:center;margin:14px;font-size:13px;color:#1d4ed8">Yönetim</a>
   </div>
 
@@ -150,6 +155,10 @@
     function applyConfig(cfg) {
       if (!cfg) return;
       haftaSonu = Boolean(cfg.haftaSonu);
+      kapiMod = cfg.kapiMod || 'KAPALI';
+      QR_UYARI = kapiMod === 'SADECE_KOD' ? 'Giriş/Çıkış için ofis ekranındaki kodu yazınız.'
+        : kapiMod === 'IKISI' ? 'Giriş/Çıkış için kapı ekranındaki QR kodu okutun veya kodu yazınız.'
+        : 'Giriş/Çıkış için "Kamerayla QR Okut" düğmesiyle kapı ekranını okutun.';
       if (cfg.maxGpsAccuracy) MAX_GPS_ACCURACY = cfg.maxGpsAccuracy;
       if (cfg.logoUrl) yedekLogoUrl = cfg.logoUrl;
       if (cfg.kurumAdi) document.getElementById('kurum').textContent = cfg.kurumAdi;
@@ -174,7 +183,62 @@
       button.textContent = busy ? 'Lütfen bekleyin...' : normalText;
     }
 
-    const QR_UYARI = 'Giriş/Çıkış için ofisteki QR kodunu okutun.';
+    let QR_UYARI = 'Giriş/Çıkış için ofisteki QR kodunu okutun.';
+    let kapiMod = 'KAPALI';
+    // Kamera yalnız canlı görüntü okur; galeriden resim seçilemez.
+    async function kameraAc() {
+      if (document.getElementById('kameraKutu')) return;
+      const k = document.createElement('div');
+      k.id = 'kameraKutu';
+      k.style.cssText = 'position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:rgba(15,23,42,.92);color:#fff;text-align:center';
+      k.innerHTML = '<p>Kapı ekranındaki QR kodu kameraya gösteriniz.</p><video playsinline muted style="width:100%;max-width:340px;border-radius:14px"></video><button type="button" style="background:#e2e8f0;color:#0f172a;max-width:340px;width:100%">Kapat</button>';
+      document.body.appendChild(k);
+      let akis = null, acik = true;
+      const kapat = () => { acik = false; if (akis) akis.getTracks().forEach(t => t.stop()); k.remove(); };
+      k.querySelector('button').onclick = kapat;
+      try {
+        if (!window.jsQR) await new Promise((tamam, hata) => {
+          const s = document.createElement('script');
+          s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+          s.onload = tamam;
+          s.onerror = hata;
+          document.head.appendChild(s);
+        });
+        akis = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        if (!acik) return kapat();
+        const video = k.querySelector('video'), tuval = document.createElement('canvas');
+        video.srcObject = akis;
+        await video.play();
+        const tara = () => {
+          if (!acik) return;
+          if (video.videoWidth) {
+            tuval.width = video.videoWidth;
+            tuval.height = video.videoHeight;
+            const c = tuval.getContext('2d');
+            c.drawImage(video, 0, 0);
+            const sonuc = window.jsQR(c.getImageData(0, 0, tuval.width, tuval.height).data, tuval.width, tuval.height);
+            if (sonuc && sonuc.data.indexOf('MESAI:') === 0) { kapat(); return kapiKoduGonder(sonuc.data); }
+          }
+          setTimeout(tara, 200);
+        };
+        tara();
+      } catch (e) {
+        kapat();
+        showStatus('Kamera açılamadı. Kamera iznini kontrol ediniz' + (kapiMod === 'IKISI' ? ' veya 6 haneli kodu yazınız.' : '.'), false);
+      }
+    }
+    function kapiKoduGonder(qrMetni) {
+      const pin = qrMetni || document.getElementById('kapiPin').value.trim();
+      if (!qrMetni && !/^\d{6}$/.test(pin)) return showStatus('Lütfen ekrandaki 6 haneli kodu yazınız.', false);
+      google.script.run.withSuccessHandler(r => {
+        if (!r.ok) return showStatus(r.mesaj, false);
+        document.getElementById('kapiPin').value = '';
+        qrAyarla({ qrGerekli: false, qrKalanMs: r.qrKalanMs });
+        updateButtons();
+        showStatus('Kod doğrulandı.', true);
+      }).withFailureHandler(() => showStatus('Bağlantı kurulamadı. Tekrar deneyin.', false))
+        .kapiKodu(localStorage.getItem(STORAGE_EMAIL), localStorage.getItem(STORAGE_TOKEN), pin);
+    }
     let qrKapali = false; // yalnızca değişken QR açıkken true olur
     let qrSayac = null;
 
@@ -248,6 +312,9 @@
       }
       btnIn.disabled = Boolean(gunDurum.girisVar);
       btnOut.disabled = !gunDurum.girisVar || Boolean(gunDurum.cikisVar);
+      document.getElementById('kapiKutu').classList.toggle('hidden', !(qrKapali && kapiMod !== 'KAPALI'));
+      document.getElementById('kapiSayi').classList.toggle('hidden', kapiMod === 'SADECE_QR');
+      document.getElementById('kameraBtn').classList.toggle('hidden', kapiMod === 'SADECE_KOD');
       if (qrKapali || !konumVar) { btnIn.disabled = true; btnOut.disabled = true; }
       if (gunDurum.girisVar && gunDurum.cikisVar) summary.textContent = 'Bugün tamamlandı. Giriş: ' + gunDurum.girisSaat + ' • Çıkış: ' + gunDurum.cikisSaat;
       else if (gunDurum.girisVar) summary.textContent = 'Giriş saatiniz: ' + gunDurum.girisSaat + '.';
