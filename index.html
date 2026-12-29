@@ -2,6 +2,7 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8" />
+  <meta name="robots" content="noindex, nofollow" />
   <title>KSÜ Tıp Fakültesi - Personel Mesai</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Personel Mesai Sistemi</title>
@@ -44,7 +45,7 @@
     </div>
 
     <div id="authScreen" class="hidden">
-      <p style="text-align:center;font-size:13px;font-weight:400;color:#7e22ce">📍 İş yeri doğrulaması için konum bilgisi gerekmektedir. Giriş ve çıkış işlemleri sırasında anlık olarak alınır.</p>
+      <p style="text-align:center;font-size:13px;font-weight:400;color:#7e22ce">📍 İş yeri doğrulaması için konum bilgisi gerekmektedir. Konum bilgisi yalnızca giriş-çıkış işlemlerinde anlık olarak alınır.</p>
       <div id="stepEmail">
         <label for="emailInput">Kayıtlı E-posta Adresinizi Giriniz</label>
         <input type="email" id="emailInput" placeholder="ornek@kurum.gov.tr" autocomplete="email" />
@@ -116,6 +117,7 @@
         if (ad === 'withFailureHandler') return f => cagirici(basari, f);
         return (...a) => fetch(API_URL, {
           method: 'POST', credentials: 'omit', redirect: 'follow',
+          signal: window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined,
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ f: ad, a: a })
         })
@@ -198,8 +200,10 @@
         if (!window.jsQR) await new Promise((tamam, hata) => {
           const s = document.createElement('script');
           s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+          s.integrity = 'sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx';
+          s.crossOrigin = 'anonymous';
           s.onload = tamam;
-          s.onerror = hata;
+          s.onerror = () => { s.remove(); hata(); };
           document.head.appendChild(s);
         });
         akis = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
@@ -590,12 +594,13 @@
         updateButtons();
         showStatus('');
       }
+      if (!email || !token) showAuth('');
       google.script.url.getLocation(konum => google.script.run
         .withSuccessHandler(result => {
           if (!result || !result.ok) return bekleme('Sistem bilgileri alınamadı.');
           applyConfig(result.config);
           const session = result.oturum || {};
-          if (!email || !token) return showAuth('');
+          if (!email || !token) return; // kayıt ekranı zaten açık
           if (session.ok) { showMain(session); showStatus(session.qrGerekli ? QR_UYARI : ''); }
           else if (session.gecersiz) { clearLocalSession(); showAuth(session.mesaj); }
           else bekleme(session.mesaj || 'Oturum doğrulanamadı.');
